@@ -1,0 +1,55 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integration/go.sum
+
+      - name: Run unit tests
+        run: go test -race -shuffle=on -cover -timeout=2m ./...
+
+      - name: Run integration tests
+        working-directory: integration
+        run: |
+          go test -c -race -tags=integration -o "$RUNNER_TEMP/linklease.test" .
+          mountpoint -q /sys/fs/bpf || sudo mount -t bpf bpf /sys/fs/bpf
+          sudo "$RUNNER_TEMP/linklease.test" -test.v -test.shuffle=on -test.timeout=2m
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the test image
+        run: docker build -f integration/Dockerfile -t linklease-test .
+      - name: Run integration tests offline
+        run: |
+          docker run --rm --network=none --cap-add BPF --cap-add NET_ADMIN \
+            --cap-add SYS_ADMIN --security-opt apparmor=unconfined linklease-test
