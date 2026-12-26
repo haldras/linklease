@@ -56,7 +56,7 @@ jobs:
 
       - name: Run the README demo
         run: |
-          sed -n '/^docker compose run /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
+          sed -n '/^docker build -t linklease /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
           test -s "$RUNNER_TEMP/example.sh"
           bash -e "$RUNNER_TEMP/example.sh" | tee "$RUNNER_TEMP/example.log"
           grep -Fx 'No reply' "$RUNNER_TEMP/example.log"

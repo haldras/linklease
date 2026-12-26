@@ -18,6 +18,6 @@ updates:
       interval: weekly
 
   - package-ecosystem: docker
-    directory: "/integration"
+    directories: ["/", "/integration"]
     schedule:
       interval: weekly

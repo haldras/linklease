@@ -19,15 +19,19 @@ progress stops when the lease expires. The VM keeps running.
 
 ## Try it
 
-Watch a three-second lease expire. Docker Compose builds `linklease`
-and runs it in a temporary container. Its only network interface is
-the loopback interface (`lo`), so the container pings itself.
+Watch a three-second lease expire in a disposable container. It has
+only a loopback interface (`lo`), so it pings itself.
 
 Run this block from the repository root. Docker needs a Linux kernel
 with [TCX] support (6.6 or later) to attach the packet filters.
 
 ```sh
-docker compose run --rm --build -T demo <<'EOF'
+docker build -t linklease .
+docker run --rm -i --network none \
+  --cap-drop ALL --cap-add BPF --cap-add NET_ADMIN --cap-add NET_RAW \
+  --security-opt apparmor=unconfined --security-opt no-new-privileges \
+  --mount type=volume,dst=/sys/fs/bpf,volume-opt=type=bpf,volume-opt=device=bpf \
+  linklease <<'EOF'
 linklease attach lo --ttl 3s
 ping -c 1 127.0.0.1
 
@@ -50,10 +54,10 @@ lo expired  remaining 0s  dropped 1
 The last ping succeeds because `detach` removes the filters. To block
 traffic before the lease expires, use `revoke` instead.
 
-The [Compose file](compose.yaml) gives the demo its own BPF filesystem
-and permission to load eBPF programs, manage its interface and run
-`ping`. It disables Docker's default AppArmor profile for this container.
-Use a development machine or a disposable VM.
+Docker mounts a temporary BPF filesystem for the lease. The demo
+needs permission to load eBPF programs, manage its interface and ping
+itself. It runs without Docker's default AppArmor profile, so use a
+development machine or a disposable VM.
 
 ## Share a deadline
 
