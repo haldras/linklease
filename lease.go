@@ -50,6 +50,11 @@ func (l Lease) Attach(iface string, ttl time.Duration) error {
 	return l.withLock(func(dir string) error { return attach(dir, iface, ttl) })
 }
 
+// Join adds an interface to an active lease without changing the deadline.
+func (l Lease) Join(iface string) error {
+	return l.withLock(func(dir string) error { return join(dir, iface) })
+}
+
 // Renew sets a fresh deadline relative to now. Expiry and revocation are final.
 func (l Lease) Renew(ttl time.Duration) error {
 	if ttl <= 0 {

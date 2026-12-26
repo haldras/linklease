@@ -12,6 +12,7 @@ import (
 	"github.com/haldras/linklease"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/vishvananda/netns"
 )
 
 func TestExpiry(t *testing.T) {
@@ -53,4 +54,17 @@ func TestDuplicateLease(t *testing.T) {
 	require.NoError(t, p.lease.Revoke())
 	require.Error(t, p.lease.Attach("ll0", time.Minute))
 	p.deliver(t, true)
+}
+
+func TestSharedLease(t *testing.T) {
+	p := network(t)
+	p.attach(t, time.Minute)
+	require.NoError(t, netns.Set(p.right))
+	// Both devices have the same name and may also have the same index.
+	require.NoError(t, p.lease.Join("ll0"))
+	require.Error(t, p.lease.Join("ll0"))
+	p.deliver(t, false)
+	require.NoError(t, p.lease.Revoke())
+	p.deliver(t, true)
+	require.ErrorIs(t, p.lease.Join("ll0"), linklease.ErrRevoked)
 }

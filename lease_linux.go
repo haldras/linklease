@@ -131,6 +131,31 @@ func attach(dir, iface string, ttl time.Duration) (err error) {
 	return deadline.Put(uint32(0), now+uint64(ttl))
 }
 
+func join(dir, iface string) error {
+	index, cookie, err := device(iface)
+	if err != nil {
+		return err
+	}
+	deadline, err := ebpf.LoadPinnedMap(filepath.Join(dir, "deadline"), nil)
+	if err != nil {
+		return err
+	}
+	defer release(deadline)
+	now, end, err := readDeadline(deadline)
+	if err != nil {
+		return err
+	}
+	if err := active(now, end); err != nil {
+		return err
+	}
+	drops, err := ebpf.LoadPinnedMap(filepath.Join(dir, "drops"), nil)
+	if err != nil {
+		return err
+	}
+	defer release(drops)
+	return bind(dir, index, cookie, deadline, drops)
+}
+
 func readDeadline(deadline *ebpf.Map) (uint64, uint64, error) {
 	var end uint64
 	if err := deadline.Lookup(uint32(0), &end); err != nil {
