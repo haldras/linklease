@@ -2,8 +2,6 @@
 
 <img src="logo.png" width="300" height="300" alt="The linklease gopher holding a stopwatch and an Ethernet cable">
 
-[![OpenSSF Scorecard][scorecard-badge]][scorecard]
-
 `linklease` lets you put a time limit on network access.
 
 Suppose you start a virtual machine to run a build. It needs network
@@ -130,6 +128,4 @@ The linklease gopher is based on the [Go gopher](https://go.dev/blog/gopher)
 by Renee French ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 and the [tpmlsm bouncer](https://github.com/bschaatsbergen/tpmlsm).
 
-[scorecard-badge]: https://api.scorecard.dev/projects/github.com/haldras/linklease/badge
-[scorecard]: https://scorecard.dev/viewer/?uri=github.com/haldras/linklease
 [TCX]: https://pkg.go.dev/github.com/cilium/ebpf/examples/tcx
