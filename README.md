@@ -19,11 +19,13 @@ progress stops when the lease expires. The VM keeps running.
 
 ## Try it
 
-Watch a three-second lease expire in a disposable container. It has
-only a loopback interface (`lo`), so it pings itself.
+The container pings itself five times, once a second. Its loopback
+interface (`lo`) has a three-second lease, so the replies stop
+while `ping` is still running.
 
-Run this block from the repository root. Docker needs a Linux kernel
-with [TCX] support (6.6 or later) to attach the packet filters.
+Run this from the repository root. Docker needs Linux 6.6+ with
+[TCX] support. Use a test VM because this container runs without
+Docker's default AppArmor profile.
 
 ```sh
 docker build -t linklease .
@@ -33,10 +35,7 @@ docker run --rm -i --network none \
   --mount type=volume,dst=/sys/fs/bpf,volume-opt=type=bpf,volume-opt=device=bpf \
   linklease <<'EOF'
 linklease attach lo --ttl 3s
-ping -c 1 127.0.0.1
-
-sleep 3
-ping -c 1 -W 1 127.0.0.1 || echo "No reply"
+ping -c 5 -W 1 127.0.0.1
 linklease status lo
 
 linklease detach lo
@@ -44,20 +43,22 @@ ping -c 1 127.0.0.1
 EOF
 ```
 
-The first ping succeeds. The second gets no reply because the lease
-has expired. `status` shows how many packets the kernel dropped.
+In this run, three of the five requests got a reply. The lease
+expired before the fourth request, so the kernel dropped the last
+two. You can see both drops in `linklease status`.
 
 ```text
-lo expired  remaining 0s  dropped 1
+5 packets transmitted, 3 packets received, 40% packet loss
+lo expired  remaining 0s  dropped 2
 ```
 
-The last ping succeeds because `detach` removes the filters. To block
-traffic before the lease expires, use `revoke` instead.
+The final ping gets a reply because `detach` removes the filters.
+To block traffic before the deadline, use `revoke`. It ends the
+lease immediately and leaves the filters in place.
 
-Docker mounts a temporary BPF filesystem for the lease. The demo
-needs permission to load eBPF programs, manage its interface and ping
-itself. It runs without Docker's default AppArmor profile, so use a
-development machine or a disposable VM.
+With `--network none`, the container has only `lo`. Docker gives it
+a temporary BPF filesystem and permission to load eBPF programs,
+manage its interface and send pings.
 
 ## Share a deadline
 
