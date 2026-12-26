@@ -1,0 +1,32 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+services:
+  demo:
+    build:
+      context: .
+      dockerfile: integration/Dockerfile
+      target: demo
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [BPF, NET_ADMIN, NET_RAW]
+    security_opt:
+      - no-new-privileges:true
+      # Docker's default AppArmor profile blocks writes under /sys.
+      - apparmor:unconfined
+    volumes:
+      - type: volume
+        source: pins
+        target: /sys/fs/bpf
+        volume:
+          nocopy: true
+
+# Docker mounts a separate BPF filesystem for the demo.
+volumes:
+  pins:
+    driver: local
+    driver_opts:
+      type: bpf
+      device: bpf
+      o: mode=0700
