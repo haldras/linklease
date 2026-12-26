@@ -19,32 +19,23 @@ progress stops when the lease expires. The VM keeps running.
 
 ## Try it
 
-You need Go and a Linux host running kernel 6.6 or later with [TCX],
-the Linux feature that lets us attach filters to an interface. The
-BPF filesystem (bpffs) must be mounted at `/sys/fs/bpf`.
+Watch a three-second lease expire. Docker Compose builds `linklease`
+and runs it in a temporary container. Its only network interface is
+the loopback interface (`lo`), so the container pings itself.
 
-From the repository root, build the command.
-
-```sh
-go build -o linklease ./cmd/linklease
-```
-
-This example pings the local machine through its loopback interface
-(`lo`). The `unshare` command creates a temporary network namespace
-with its own copy of `lo`, so the test leaves your connection alone.
-The `--ttl 3s` flag gives that interface three seconds of access.
+Run this block from the repository root. Docker needs a Linux kernel
+with [TCX] support (6.6 or later) to attach the packet filters.
 
 ```sh
-sudo unshare --net sh -e <<'EOF'
-ip link set lo up
-./linklease attach lo --ttl 3s
+docker compose run --rm --build -T demo <<'EOF'
+linklease attach lo --ttl 3s
 ping -c 1 127.0.0.1
 
 sleep 3
 ping -c 1 -W 1 127.0.0.1 || echo "No reply"
-./linklease status lo
+linklease status lo
 
-./linklease detach lo
+linklease detach lo
 ping -c 1 127.0.0.1
 EOF
 ```
@@ -59,6 +50,11 @@ lo expired  remaining 0s  dropped 1
 The last ping succeeds because `detach` removes the filters. To block
 traffic before the lease expires, use `revoke` instead.
 
+The [Compose file](compose.yaml) gives the demo its own BPF filesystem
+and permission to load eBPF programs, manage its interface and run
+`ping`. It disables Docker's default AppArmor profile for this container.
+Use a development machine or a disposable VM.
+
 ## Share a deadline
 
 Suppose a build needs two VMs. One compiles the code and the other
@@ -68,6 +64,14 @@ service stops.
 Give both interfaces the same lease. If the second VM joins when the
 first has 12 seconds left, both have 12 seconds left. Renew the
 lease once and the clock resets to 30 seconds for both.
+
+Run the following commands on the Linux host that runs the VMs. It
+needs [TCX] to attach the filters and the BPF filesystem mounted at
+`/sys/fs/bpf`. Build the command from the repository root with Go.
+
+```sh
+go build -o linklease ./cmd/linklease
+```
 
 The two VMs connect to the host through virtual network interfaces
 called `tap0` and `tap1`. With both interfaces down, create a lease

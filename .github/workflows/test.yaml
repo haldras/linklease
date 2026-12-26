@@ -40,14 +40,6 @@ jobs:
           mountpoint -q /sys/fs/bpf || sudo mount -t bpf bpf /sys/fs/bpf
           sudo "$RUNNER_TEMP/linklease.test" -test.v -test.shuffle=on -test.timeout=2m
 
-      - name: Run the README demo
-        run: |
-          go build -o linklease ./cmd/linklease
-          sed -n '/^sudo unshare --net /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
-          bash "$RUNNER_TEMP/example.sh" | tee "$RUNNER_TEMP/example.log"
-          grep -Fx 'No reply' "$RUNNER_TEMP/example.log"
-          grep -E '^lo expired .* dropped [1-9][0-9]*$' "$RUNNER_TEMP/example.log"
-
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,3 +53,11 @@ jobs:
         run: |
           docker run --rm --network=none --cap-add BPF --cap-add NET_ADMIN \
             --cap-add SYS_ADMIN --security-opt apparmor=unconfined linklease-test
+
+      - name: Run the README demo
+        run: |
+          sed -n '/^docker compose run /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
+          test -s "$RUNNER_TEMP/example.sh"
+          bash -e "$RUNNER_TEMP/example.sh" | tee "$RUNNER_TEMP/example.log"
+          grep -Fx 'No reply' "$RUNNER_TEMP/example.log"
+          grep -E '^lo expired .* dropped [1-9][0-9]*$' "$RUNNER_TEMP/example.log"
