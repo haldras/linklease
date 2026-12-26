@@ -1,0 +1,43 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+name: Benchmark
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            integration/go.sum
+
+      - name: Measure lease renewals and UDP delivery
+        shell: bash
+        run: |
+          flags=(-run='^$' -bench=. -benchmem -count=10)
+          go test "${flags[@]}" . | tee "$RUNNER_TEMP/bench.txt"
+          go test -C integration -c -tags=integration -o "$RUNNER_TEMP/bench.test" .
+          mountpoint -q /sys/fs/bpf || sudo mount -t bpf bpf /sys/fs/bpf
+          sudo "$RUNNER_TEMP/bench.test" -test.run='^$' -test.bench=. -test.benchmem -test.count=10 | tee -a "$RUNNER_TEMP/bench.txt"
+
+      - name: Summarise timings and allocations
+        working-directory: ${{ runner.temp }}
+        run: |
+          {
+            echo '```'
+            go version
+            go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce bench.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
