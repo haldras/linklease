@@ -46,3 +46,24 @@ func TestDeadline(t *testing.T) {
 		})
 	}
 }
+
+func FuzzDeadline(f *testing.F) {
+	f.Add(int64(0), int64(0), uint64(0))
+	f.Add(int64(10), int64(9), uint64(2))
+	f.Add(int64(math.MaxInt64), int64(0), uint64(math.MaxUint64))
+	f.Fuzz(func(t *testing.T, age, ttl int64, drops uint64) {
+		if age < 0 || ttl < 0 {
+			return
+		}
+		const start = uint64(1<<63 - 1)
+		s := snapshot(start+uint64(age), start+uint64(ttl), drops)
+		require.Equal(t, drops, s.Dropped)
+		if ttl > age {
+			assert.Equal(t, "active", s.State)
+			assert.Equal(t, time.Duration(ttl-age), s.Remaining)
+		} else {
+			assert.Equal(t, "expired", s.State)
+			assert.Zero(t, s.Remaining)
+		}
+	})
+}
