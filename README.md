@@ -1,0 +1,115 @@
+# linklease
+
+[![OpenSSF Scorecard][scorecard-badge]][scorecard]
+
+Time-bound access control for Linux network interfaces using eBPF.
+
+A worker can outlive the controller that started it. Give the worker's
+interface a 30-second lease and renew it every 10 seconds. If the
+controller stops, the kernel drops traffic in both directions when the
+last lease expires. The worker can keep running.
+
+`linklease` is a Go library and a command-line tool. They share the same
+leases. No daemon has to stay running.
+
+## Try it
+
+Use Linux 6.6 or later with [TCX], bpffs mounted at `/sys/fs/bpf` and
+the host boot clock. Run the commands as root on a disposable veth pair.
+A lease on your management interface can cut off your own connection.
+
+```sh
+go install github.com/haldras/linklease/cmd/linklease@main
+bin="$(go env GOPATH)/bin/linklease"
+
+sudo ip link add demo0 type veth peer name demo1
+sudo "$bin" attach demo0 --ttl 30s
+sudo ip link set demo0 up
+sudo ip link set demo1 up
+sudo "$bin" renew demo0 --ttl 2s
+sleep 3
+sudo "$bin" status demo0
+```
+
+The state is now `expired`. Each command has already exited. The kernel
+checks every packet, including packets on existing connections.
+
+```sh
+sudo ip link set demo0 down
+sudo "$bin" detach demo0
+sudo ip link delete demo0
+```
+
+**Revoke blocks traffic. Detach removes the filters.** Take the interface
+down before detaching if it must stay isolated.
+
+## Share a deadline
+
+Give the lease a name when the interface name alone is ambiguous. With
+two existing network namespaces that share a bpffs mount, run
+
+```sh
+sudo ip netns exec worker1 "$bin" attach tap0 --name build42 --ttl 30s
+sudo ip netns exec worker2 "$bin" join build42 tap0
+sudo "$bin" renew build42 --ttl 30s
+sudo "$bin" status build42 --json
+sudo "$bin" revoke build42
+```
+
+One renewal updates both interfaces. Joining leaves the deadline alone.
+Status reports the lease name, state, remaining nanoseconds and total
+drops across all members. Detaching a lease removes all its filters.
+
+## Use it from Go
+
+```sh
+go get github.com/haldras/linklease@main
+```
+
+```go
+package main
+
+import (
+    "log"
+    "time"
+
+    "github.com/haldras/linklease"
+)
+
+func main() {
+    lease := linklease.Lease("build42")
+    if err := lease.Attach("tap0", 30*time.Second); err != nil {
+        log.Fatal(err)
+    }
+    // The lease stays in force after this process exits.
+}
+```
+
+Call `lease.Renew(30 * time.Second)` on each heartbeat. A renewal sets
+the remaining time from now. It cannot revive a lease that has already
+expired or been revoked. Call `lease.Revoke()` to stop traffic early.
+
+## How it works
+
+The ingress and egress programs read one deadline from a BPF map and
+compare it with time since boot, including suspend. While the lease is
+active they pass the packet on to the next filter. Otherwise they count
+and drop it. The programs do not inspect packet contents.
+
+The links and maps are pinned under `/sys/fs/bpf/linklease`. A lease name
+is unique within that mount. Use a fresh name for each workload so a late
+command cannot act on a different worker. Names take 1 to 64 ASCII
+letters, digits, dots, underscores or hyphens, except `.` and `..`.
+
+Attach or join while the device is down. Bring it up only after success.
+The hooks cover traffic through that device. They cannot recall packets
+already past the hook or cover another path. A replacement device needs
+a new attachment, even if it has the same name. Status reads the maps,
+so it cannot tell you whether the device still exists.
+
+Keep the pins and network administration privileges outside the workload.
+A privileged process can remove the filters. Pins do not survive a reboot.
+
+[scorecard-badge]: https://api.scorecard.dev/projects/github.com/haldras/linklease/badge
+[scorecard]: https://scorecard.dev/viewer/?uri=github.com/haldras/linklease
+[TCX]: https://pkg.go.dev/github.com/cilium/ebpf/examples/tcx
