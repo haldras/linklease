@@ -17,55 +17,43 @@ If the service crashes, the renewals stop. When the lease expires,
 Linux blocks traffic in both directions, even on open connections.
 The VM keeps running.
 
-## Watch a lease expire
+## Try it
 
-The [demo] pings `127.0.0.1` three times. It runs in a temporary network
-namespace with its own loopback interface, so your network connection
-stays up.
-
-On Linux 6.6 or later with [TCX], Go, `ip`, `ping`, `unshare` and bpffs
-mounted at `/sys/fs/bpf`, run
+On Linux 6.6 or later with [TCX] and bpffs mounted at `/sys/fs/bpf`,
+build the command from the repository root.
 
 ```sh
-git clone https://github.com/haldras/linklease.git
-cd linklease
 go build -o linklease ./cmd/linklease
-sudo ./examples/demo.sh
 ```
+
+Give the loopback interface (`lo`) a three-second lease. `unshare`
+creates a temporary network namespace so this only affects the
+example's own loopback interface.
+
+```sh
+sudo unshare --net sh -e <<'EOF'
+ip link set lo up
+./linklease attach lo --ttl 3s
+ping -c 1 127.0.0.1
+
+sleep 3
+ping -c 1 -W 1 127.0.0.1 || echo "No reply"
+./linklease status lo
+
+./linklease detach lo
+ping -c 1 127.0.0.1
+EOF
+```
+
+The first ping succeeds. The second gets no reply because the lease
+has expired. `status` shows how many packets the kernel dropped.
 
 ```text
-Lease active:  ping succeeded
-Lease expired: no reply
-demo-816657 expired  remaining 0s  dropped 1
-Detached:      ping succeeded
+lo expired  remaining 0s  dropped 1
 ```
 
-The first ping gets a reply. Three seconds later, the same interface
-is still up, but the lease has expired. The kernel drops the second
-ping. The script removes the filters and the third ping gets a reply.
-The lease name and drop count can vary.
-
-## Manage a lease
-
-Suppose `tap0` connects a VM to the network. With the interface down,
-give it 30 seconds of network access, then bring it up.
-
-```sh
-sudo ./linklease attach tap0 --ttl 30s
-sudo ip link set tap0 up
-sudo ./linklease status tap0
-```
-
-Run `sudo ./linklease renew tap0 --ttl 30s` before the deadline to
-keep access. To cut it off early, run `sudo ./linklease revoke tap0`.
-
-**Revoke blocks traffic. Detach removes the filters.** Take the interface
-down before detaching if it must stay isolated.
-
-```sh
-sudo ip link set tap0 down
-sudo ./linklease detach tap0
-```
+The last ping succeeds because `detach` removes the filters. To block
+traffic before the lease expires, use `revoke` instead.
 
 ## Share a deadline
 
@@ -137,5 +125,4 @@ A privileged process can remove the filters. Pins do not survive a reboot.
 
 [scorecard-badge]: https://api.scorecard.dev/projects/github.com/haldras/linklease/badge
 [scorecard]: https://scorecard.dev/viewer/?uri=github.com/haldras/linklease
-[demo]: examples/demo.sh
 [TCX]: https://pkg.go.dev/github.com/cilium/ebpf/examples/tcx

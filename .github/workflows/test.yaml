@@ -43,7 +43,10 @@ jobs:
       - name: Run the README demo
         run: |
           go build -o linklease ./cmd/linklease
-          sudo ./examples/demo.sh
+          sed -n '/^sudo unshare --net /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
+          bash "$RUNNER_TEMP/example.sh" | tee "$RUNNER_TEMP/example.log"
+          grep -Fx 'No reply' "$RUNNER_TEMP/example.log"
+          grep -E '^lo expired .* dropped [1-9][0-9]*$' "$RUNNER_TEMP/example.log"
 
   docker:
     runs-on: ubuntu-latest
