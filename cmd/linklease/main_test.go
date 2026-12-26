@@ -56,3 +56,19 @@ func TestStatusJSON(t *testing.T) {
 	require.NoError(t, c.writeStatus(&out, linklease.Status{State: "expired", Dropped: 42}))
 	assert.JSONEq(t, `{"lease":"job","state":"expired","remaining_ns":0,"dropped":42}`, out.String())
 }
+
+func FuzzTTL(f *testing.F) {
+	for _, s := range []string{"1ns", "1m30s", "0", "-1h", "2562048h", "1.5s", ""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		c, err := parse([]string{"renew", "job", "--ttl", s})
+		d, parseErr := time.ParseDuration(s)
+		if parseErr != nil || d <= 0 {
+			require.Error(t, err)
+			return
+		}
+		require.NoError(t, err)
+		assert.Equal(t, d, c.ttl)
+	})
+}
