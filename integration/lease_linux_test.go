@@ -80,3 +80,16 @@ func TestConcurrentRenewAndRevoke(t *testing.T) {
 	}
 	p.deliver(t, true)
 }
+
+func TestRenewalExtendsAccess(t *testing.T) {
+	p := network(t)
+	p.attach(t, 500*time.Millisecond)
+	require.NoError(t, p.lease.Renew(time.Minute))
+	time.Sleep(550 * time.Millisecond)
+	p.deliver(t, false)
+	s, err := p.lease.Status()
+	require.NoError(t, err)
+	assert.Equal(t, "active", s.State)
+	assert.Greater(t, s.Remaining, 30*time.Second)
+	assert.LessOrEqual(t, s.Remaining, time.Minute)
+}

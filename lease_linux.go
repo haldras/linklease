@@ -120,6 +120,9 @@ func attach(dir, iface string, ttl time.Duration) (err error) {
 		return err
 	}
 	defer release(drops)
+	if err = pinRenewal(dir, deadline); err != nil {
+		return err
+	}
 	// A zero deadline keeps the gate closed until both links are pinned.
 	if err = bind(dir, index, cookie, deadline, drops); err != nil {
 		return err
@@ -165,23 +168,13 @@ func readDeadline(deadline *ebpf.Map) (uint64, uint64, error) {
 	return now, end, err
 }
 
-func update(dir string, ttl time.Duration) error {
+func revoke(dir string) error {
 	deadline, err := ebpf.LoadPinnedMap(filepath.Join(dir, "deadline"), nil)
 	if err != nil {
 		return err
 	}
 	defer release(deadline)
-	if ttl == 0 {
-		return deadline.Put(uint32(0), uint64(0))
-	}
-	now, end, err := readDeadline(deadline)
-	if err != nil {
-		return err
-	}
-	if err := active(now, end); err != nil {
-		return err
-	}
-	return deadline.Put(uint32(0), now+uint64(ttl))
+	return deadline.Put(uint32(0), uint64(0))
 }
 
 func status(dir string) (Status, error) {

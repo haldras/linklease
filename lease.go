@@ -60,12 +60,12 @@ func (l Lease) Renew(ttl time.Duration) error {
 	if ttl <= 0 {
 		return ErrTTL
 	}
-	return l.withLock(func(dir string) error { return update(dir, ttl) })
+	return l.withLock(func(dir string) error { return renew(dir, ttl) })
 }
 
 // Revoke blocks traffic on every member of the lease. The filters stay attached.
 func (l Lease) Revoke() error {
-	return l.withLock(func(dir string) error { return update(dir, 0) })
+	return l.withLock(revoke)
 }
 
 // Status reads the lease's remaining duration and drop counter.

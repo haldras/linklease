@@ -20,6 +20,7 @@ func (l Lease) withLock(_ func(string) error) error {
 }
 func attach(string, string, time.Duration) error { return unsupported }
 func join(string, string) error                  { return unsupported }
-func update(string, time.Duration) error         { return unsupported }
+func revoke(string) error                        { return unsupported }
+func renew(string, time.Duration) error          { return unsupported }
 func status(string) (Status, error)              { return Status{}, unsupported }
 func detach(string) error                        { return unsupported }
