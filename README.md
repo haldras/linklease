@@ -2,7 +2,9 @@
 
 <img src="logo.png" width="300" height="300" alt="The linklease gopher sitting on a coil of Ethernet cable and watching a stopwatch">
 
-`linklease` lets you put a time limit on network access.
+`linklease` attaches a renewable lease to one or more Linux network
+interfaces. When the lease expires or you revoke it, eBPF filters
+drop incoming and outgoing packets on those interfaces.
 
 Suppose you start a virtual machine to run a build. It needs network
 access to download dependencies. If the build service crashes, the VM
@@ -12,9 +14,8 @@ Give the VM's network interface a 30-second lease. As long as the
 build is running, the service renews the lease every 10 seconds. Each
 renewal resets the clock to 30 seconds.
 
-If the service crashes, the renewals stop. When the lease expires,
-Linux blocks traffic in both directions, even on open connections.
-The VM keeps running.
+If the service crashes, the renewals stop. Even a download already in
+progress stops when the lease expires. The VM keeps running.
 
 ## Try it
 
