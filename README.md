@@ -19,9 +19,10 @@ progress stops when the lease expires. The VM keeps running.
 
 ## Try it
 
-The container pings itself five times, once a second. Its loopback
-interface (`lo`) has a three-second lease, so the replies stop
-while `ping` is still running.
+You can try `linklease` in a Docker container without changing your
+host's network configuration. In this example, you'll give the
+container's loopback interface (`lo`) a three-second lease and use
+`ping` to see what happens when it expires.
 
 Run this from the repository root. Docker needs Linux 6.6+ with
 [TCX] support. Use a test VM because this container runs without
