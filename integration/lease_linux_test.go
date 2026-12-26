@@ -68,3 +68,15 @@ func TestSharedLease(t *testing.T) {
 	p.deliver(t, true)
 	require.ErrorIs(t, p.lease.Join("ll0"), linklease.ErrRevoked)
 }
+
+func TestConcurrentRenewAndRevoke(t *testing.T) {
+	p := network(t)
+	p.attach(t, time.Minute)
+	done := make(chan error, 1)
+	go func() { done <- p.lease.Renew(time.Minute) }()
+	require.NoError(t, p.lease.Revoke())
+	if err := <-done; err != nil {
+		require.ErrorIs(t, err, linklease.ErrRevoked)
+	}
+	p.deliver(t, true)
+}
