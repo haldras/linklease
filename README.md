@@ -179,13 +179,18 @@ fresh name with `--name` so a late command from a previous build cannot
 affect the next one. Use 1 to 64 ASCII letters, digits, dots, underscores
 or hyphens. The names `.` and `..` are reserved.
 
+### Interfaces in different network namespaces
+
 A network namespace gives a process its own set of interfaces. Two
 namespaces on the same host can each have an interface called `tap0`.
-If they share the same BPF filesystem, both can join the same lease.
-To add the `tap0` in the `worker2` namespace to an active lease, run
+
+Suppose `build42` is active on the host and you want to add the `tap0`
+in a namespace called `worker2`. Use `nsenter --net` to see the interfaces
+in `worker2` while keeping the host's BPF filesystem, where the lease
+lives.
 
 ```sh
-sudo ip netns exec worker2 ./linklease join build42 tap0
+sudo nsenter --net=/run/netns/worker2 ./linklease join build42 tap0
 ```
 
 ## Logo credit
