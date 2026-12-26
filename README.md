@@ -17,36 +17,55 @@ If the service crashes, the renewals stop. When the lease expires,
 Linux blocks traffic in both directions, even on open connections.
 The VM keeps running.
 
-## Try it
+## Watch a lease expire
 
-Use Linux 6.6 or later with [TCX], bpffs mounted at `/sys/fs/bpf` and
-the host boot clock. Run the commands as root on a disposable veth pair.
-A lease on your management interface can cut off your own connection.
+The [demo] pings `127.0.0.1` three times. It runs in a temporary network
+namespace with its own loopback interface, so your network connection
+stays up.
 
-```sh
-go install github.com/haldras/linklease/cmd/linklease@main
-bin="$(go env GOPATH)/bin/linklease"
-
-sudo ip link add demo0 type veth peer name demo1
-sudo "$bin" attach demo0 --ttl 30s
-sudo ip link set demo0 up
-sudo ip link set demo1 up
-sudo "$bin" renew demo0 --ttl 2s
-sleep 3
-sudo "$bin" status demo0
-```
-
-The state is now `expired`. Each command has already exited. The kernel
-checks every packet, including packets on existing connections.
+On Linux 6.6 or later with [TCX], Go, `ip`, `ping`, `unshare` and bpffs
+mounted at `/sys/fs/bpf`, run
 
 ```sh
-sudo ip link set demo0 down
-sudo "$bin" detach demo0
-sudo ip link delete demo0
+git clone https://github.com/haldras/linklease.git
+cd linklease
+go build -o linklease ./cmd/linklease
+sudo ./examples/demo.sh
 ```
+
+```text
+Lease active:  ping succeeded
+Lease expired: no reply
+demo-816657 expired  remaining 0s  dropped 1
+Detached:      ping succeeded
+```
+
+The first ping gets a reply. Three seconds later, the same interface
+is still up, but the lease has expired. The kernel drops the second
+ping. The script removes the filters and the third ping gets a reply.
+The lease name and drop count can vary.
+
+## Manage a lease
+
+Suppose `tap0` connects a VM to the network. With the interface down,
+give it 30 seconds of network access, then bring it up.
+
+```sh
+sudo ./linklease attach tap0 --ttl 30s
+sudo ip link set tap0 up
+sudo ./linklease status tap0
+```
+
+Run `sudo ./linklease renew tap0 --ttl 30s` before the deadline to
+keep access. To cut it off early, run `sudo ./linklease revoke tap0`.
 
 **Revoke blocks traffic. Detach removes the filters.** Take the interface
 down before detaching if it must stay isolated.
+
+```sh
+sudo ip link set tap0 down
+sudo ./linklease detach tap0
+```
 
 ## Share a deadline
 
@@ -54,11 +73,11 @@ Give the lease a name when the interface name alone is ambiguous. With
 two existing network namespaces that share a bpffs mount, run
 
 ```sh
-sudo ip netns exec worker1 "$bin" attach tap0 --name build42 --ttl 30s
-sudo ip netns exec worker2 "$bin" join build42 tap0
-sudo "$bin" renew build42 --ttl 30s
-sudo "$bin" status build42 --json
-sudo "$bin" revoke build42
+sudo ip netns exec worker1 ./linklease attach tap0 --name build42 --ttl 30s
+sudo ip netns exec worker2 ./linklease join build42 tap0
+sudo ./linklease renew build42 --ttl 30s
+sudo ./linklease status build42 --json
+sudo ./linklease revoke build42
 ```
 
 One renewal updates both interfaces. Joining leaves the deadline alone.
@@ -118,4 +137,5 @@ A privileged process can remove the filters. Pins do not survive a reboot.
 
 [scorecard-badge]: https://api.scorecard.dev/projects/github.com/haldras/linklease/badge
 [scorecard]: https://scorecard.dev/viewer/?uri=github.com/haldras/linklease
+[demo]: examples/demo.sh
 [TCX]: https://pkg.go.dev/github.com/cilium/ebpf/examples/tcx
