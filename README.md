@@ -65,7 +65,7 @@ runs the tests. You want both to lose network access if the build
 service stops.
 
 Give both interfaces the same lease. If the second VM joins when the
-first has 12 seconds left, **both have 12 seconds left**. Renew the
+first has 12 seconds left, both have 12 seconds left. Renew the
 lease once and the clock resets to 30 seconds for both.
 
 The two VMs connect to the host through virtual network interfaces
