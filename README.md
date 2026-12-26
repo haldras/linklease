@@ -1,5 +1,7 @@
 # linklease
 
+<img src="logo.png" width="300" height="300" alt="The linklease gopher holding a stopwatch and an Ethernet cable">
+
 [![OpenSSF Scorecard][scorecard-badge]][scorecard]
 
 `linklease` lets you put a time limit on network access.
@@ -121,6 +123,12 @@ so it cannot tell you whether the device still exists.
 
 Keep the pins and network administration privileges outside the workload.
 A privileged process can remove the filters. Pins do not survive a reboot.
+
+## Logo credits
+
+The linklease gopher is based on the [Go gopher](https://go.dev/blog/gopher)
+by Renee French ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+and the [tpmlsm bouncer](https://github.com/bschaatsbergen/tpmlsm).
 
 [scorecard-badge]: https://api.scorecard.dev/projects/github.com/haldras/linklease/badge
 [scorecard]: https://scorecard.dev/viewer/?uri=github.com/haldras/linklease
