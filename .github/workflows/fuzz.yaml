@@ -1,0 +1,30 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+name: Fuzz
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  leases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Check deadline boundaries
+        run: go test -run='^$' -fuzz='^FuzzDeadline$' -fuzztime=20s -parallel=2 -timeout=2m .
+      - name: Check duration parsing
+        run: go test -run='^$' -fuzz='^FuzzTTL$' -fuzztime=20s -parallel=2 -timeout=2m ./cmd/linklease
