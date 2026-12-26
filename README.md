@@ -174,14 +174,28 @@ A process with permission to remove the filters can restore access.
 
 ### Which traffic is covered?
 
-A lease covers only the interfaces you attach to it. If the VM has
-a second network interface, add that one too. Packets that have
-already passed the check can still arrive.
+A lease on `tap0` applies to every packet that reaches its incoming
+or outgoing filter. That includes SSH over TCP, DNS queries over
+UDP and pings over ICMP. The filters cover both IPv4 and IPv6,
+as well as non-IP traffic such as ARP requests and replies.
 
-Attach or join while the interface is down. Bring it up only after
-the command succeeds. If you replace an interface, attach the new one
-even if it has the same name. `status` reads the lease and its counters.
-It cannot tell you whether the original interface still exists.
+Suppose you're logged in to the VM over SSH through `tap0`. When
+the lease expires or you revoke it, the filters drop packets
+carrying your commands to the VM and packets carrying the output
+back to you. Packets that already passed the check can still arrive.
+
+The same lease has no effect on traffic that stays inside the VM
+on its loopback interface. If the VM can also reach the network
+through `tap1`, add `tap1` to the lease to cover that traffic too.
+
+### Attaching and replacing interfaces
+
+Run `attach` or `join` while the interface is down. Bring it up only
+after the command succeeds. If you replace the interface, attach the
+new one even if it has the same name.
+
+`status` reads the lease and its counters. It cannot tell you
+whether the original interface still exists.
 
 ### Lease names
 
