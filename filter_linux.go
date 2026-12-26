@@ -68,3 +68,12 @@ func bind(dir string, index int, cookie uint64, deadline, drops *ebpf.Map) error
 	}
 	return nil
 }
+
+func unhook(path string) error {
+	hook, err := link.LoadPinnedLink(path, nil)
+	if err != nil {
+		return err
+	}
+	defer release(hook)
+	return hook.Detach()
+}

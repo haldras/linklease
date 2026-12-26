@@ -182,8 +182,18 @@ func status(dir string) (Status, error) {
 }
 
 func detach(dir string) error {
-	if _, err := os.Stat(dir); err != nil {
+	pins, err := os.ReadDir(dir)
+	if err != nil {
 		return err
+	}
+	// The kernel can defer releasing the last reference. Explicit detach
+	// makes the first packet after this call independent of that timing.
+	for _, pin := range pins {
+		if strings.HasPrefix(pin.Name(), "net") {
+			if err := unhook(filepath.Join(dir, pin.Name())); err != nil {
+				return err
+			}
+		}
 	}
 	return os.RemoveAll(dir)
 }

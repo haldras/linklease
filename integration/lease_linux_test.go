@@ -37,6 +37,16 @@ func TestRevocation(t *testing.T) {
 	require.ErrorIs(t, p.lease.Renew(time.Minute), linklease.ErrRevoked)
 }
 
+func TestDetach(t *testing.T) {
+	p := network(t)
+	require.NoError(t, p.lease.Attach("ll0", time.Minute))
+	p.deliver(t, false)
+	require.NoError(t, p.lease.Revoke())
+	p.deliver(t, true)
+	require.NoError(t, p.lease.Detach())
+	p.deliver(t, false)
+}
+
 func TestDuplicateLease(t *testing.T) {
 	p := network(t)
 	p.attach(t, time.Minute)
