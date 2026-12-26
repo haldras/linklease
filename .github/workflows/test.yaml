@@ -59,5 +59,6 @@ jobs:
           sed -n '/^docker build -t linklease /,/^EOF$/p' README.md > "$RUNNER_TEMP/example.sh"
           test -s "$RUNNER_TEMP/example.sh"
           bash -e "$RUNNER_TEMP/example.sh" | tee "$RUNNER_TEMP/example.log"
-          grep -Fx 'No reply' "$RUNNER_TEMP/example.log"
+          grep -E '^5 packets transmitted, [1-4] packets received,' "$RUNNER_TEMP/example.log"
           grep -E '^lo expired .* dropped [1-9][0-9]*$' "$RUNNER_TEMP/example.log"
+          grep -Fx '1 packets transmitted, 1 packets received, 0% packet loss' "$RUNNER_TEMP/example.log"
