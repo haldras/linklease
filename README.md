@@ -2,8 +2,7 @@
 
 [![OpenSSF Scorecard][scorecard-badge]][scorecard]
 
-`linklease` is a Go library and command-line tool that lets you put a
-time limit on network access.
+`linklease` lets you put a time limit on network access.
 
 Suppose you start a virtual machine to run a build. It needs network
 access to download dependencies. If the build service crashes, the VM
