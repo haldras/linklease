@@ -40,6 +40,11 @@ jobs:
           mountpoint -q /sys/fs/bpf || sudo mount -t bpf bpf /sys/fs/bpf
           sudo "$RUNNER_TEMP/linklease.test" -test.v -test.shuffle=on -test.timeout=2m
 
+      - name: Run the README demo
+        run: |
+          go build -o linklease ./cmd/linklease
+          sudo ./examples/demo.sh
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
