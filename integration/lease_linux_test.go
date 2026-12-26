@@ -1,0 +1,46 @@
+// Copyright Haldra 2026
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build integration
+
+package integration_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/haldras/linklease"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestExpiry(t *testing.T) {
+	p := network(t)
+	p.attach(t, time.Minute)
+	p.deliver(t, false)
+	require.NoError(t, p.lease.Renew(100*time.Millisecond))
+	time.Sleep(150 * time.Millisecond)
+	p.deliver(t, true)
+	s, err := p.lease.Status()
+	require.NoError(t, err)
+	assert.Equal(t, "expired", s.State)
+	assert.GreaterOrEqual(t, s.Dropped, uint64(2))
+	require.ErrorIs(t, p.lease.Renew(time.Minute), linklease.ErrExpired)
+}
+
+func TestRevocation(t *testing.T) {
+	p := network(t)
+	p.attach(t, time.Minute)
+	p.deliver(t, false)
+	require.NoError(t, p.lease.Revoke())
+	p.deliver(t, true)
+	require.ErrorIs(t, p.lease.Renew(time.Minute), linklease.ErrRevoked)
+}
+
+func TestDuplicateLease(t *testing.T) {
+	p := network(t)
+	p.attach(t, time.Minute)
+	require.NoError(t, p.lease.Revoke())
+	require.Error(t, p.lease.Attach("ll0", time.Minute))
+	p.deliver(t, true)
+}
