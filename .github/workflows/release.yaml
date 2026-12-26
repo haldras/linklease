@@ -6,6 +6,11 @@ name: Release
 on:
   pull_request:
     paths:
+      - '*.go'
+      - 'cmd/**/*.go'
+      - go.mod
+      - go.sum
+      - LICENSE
       - .goreleaser.yaml
       - .github/workflows/release.yaml
   push:
