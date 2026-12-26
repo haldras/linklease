@@ -56,20 +56,37 @@ traffic before the lease expires, use `revoke` instead.
 
 ## Share a deadline
 
-Give the lease a name when the interface name alone is ambiguous. With
-two existing network namespaces that share a bpffs mount, run
+Suppose a build needs two VMs. One compiles the code and the other
+runs the tests. You want both to lose network access if the build
+service stops.
+
+Give both interfaces the same lease. If the second VM joins when the
+first has 12 seconds left, **both have 12 seconds left**. Renew the
+lease once and the clock resets to 30 seconds for both.
+
+The two VMs connect to the host through virtual network interfaces
+called `tap0` and `tap1`. With both interfaces down, create a lease
+called `build42` on the first and add the second to it.
 
 ```sh
-sudo ip netns exec worker1 ./linklease attach tap0 --name build42 --ttl 30s
-sudo ip netns exec worker2 ./linklease join build42 tap0
-sudo ./linklease renew build42 --ttl 30s
-sudo ./linklease status build42 --json
-sudo ./linklease revoke build42
+sudo ./linklease attach tap0 --name build42 --ttl 30s
+sudo ./linklease join build42 tap1
 ```
 
-One renewal updates both interfaces. Joining leaves the deadline alone.
-Status reports the lease name, state, remaining nanoseconds and total
-drops across all members. Detaching a lease removes all its filters.
+Once both commands succeed, bring the interfaces up. While the build
+runs, the service only needs to renew `build42`.
+
+```sh
+sudo ./linklease renew build42 --ttl 30s
+sudo ./linklease status build42
+```
+
+The remaining time applies to both VMs. The drop count includes packets
+from both interfaces. Add `--json` to `status` for machine-readable output
+with the remaining time in nanoseconds.
+
+When the build ends, `sudo ./linklease revoke build42` blocks traffic on
+both interfaces at once. Detaching the lease removes both sets of filters.
 
 ## Use it from Go
 
