@@ -2,15 +2,20 @@
 
 [![OpenSSF Scorecard][scorecard-badge]][scorecard]
 
-Time-bound access control for Linux network interfaces using eBPF.
+`linklease` is a Go library and command-line tool that lets you put a
+time limit on network access.
 
-A worker can outlive the controller that started it. Give the worker's
-interface a 30-second lease and renew it every 10 seconds. If the
-controller stops, the kernel drops traffic in both directions when the
-last lease expires. The worker can keep running.
+Suppose you start a virtual machine to run a build. It needs network
+access to download dependencies. If the build service crashes, the VM
+can keep running with access to your network.
 
-`linklease` is a Go library and a command-line tool. They share the same
-leases. No daemon has to stay running.
+Give the VM's network interface a 30-second lease. As long as the
+build is running, the service renews the lease every 10 seconds. Each
+renewal resets the clock to 30 seconds.
+
+If the service crashes, the renewals stop. When the lease expires,
+Linux blocks traffic in both directions, even on open connections.
+The VM keeps running.
 
 ## Try it
 
@@ -91,7 +96,8 @@ expired or been revoked. Call `lease.Revoke()` to stop traffic early.
 
 ## How it works
 
-The ingress and egress programs read one deadline from a BPF map and
+Two eBPF programs run on the interface, one for incoming packets and
+one for outgoing packets. They read a shared deadline from a BPF map and
 compare it with time since boot, including suspend. While the lease is
 active they pass the packet on to the next filter. Otherwise they count
 and drop it. The programs do not inspect packet contents.
