@@ -1,0 +1,33 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+
+builds:
+  - main: ./cmd/linklease
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+source:
+  enabled: true
+  prefix_template: "{{ .ProjectName }}-{{ .Version }}/"
+
+checksum:
+  name_template: checksums.txt
+
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --yes
+      - --bundle=${signature}
+      - ${artifact}
+
+release:
+  draft: true
+  name_template: "{{ .Tag }}"

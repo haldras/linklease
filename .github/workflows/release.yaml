@@ -1,0 +1,102 @@
+# Copyright Haldra 2026
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release
+
+on:
+  pull_request:
+    paths:
+      - .goreleaser.yaml
+      - .github/workflows/release.yaml
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+env:
+  GORELEASER_VERSION: v2.20.7
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a tag on the current main commit
+        if: github.event_name == 'push'
+        run: test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --snapshot --skip=sign
+      - name: Test the release archives
+        working-directory: dist
+        run: |
+          sha256sum --strict --check checksums.txt
+          mkdir source
+          tar -xzf linklease-*.tar.gz --strip-components=1 -C source
+          test -s source/LICENSE
+          go test -C source -mod=readonly ./...
+          tar -xzf linklease_*_linux_amd64.tar.gz linklease
+          ./linklease --version
+          tar -tzf linklease_*_linux_arm64.tar.gz | grep -Fx linklease
+
+  draft:
+    if: github.event_name == 'push'
+    needs: archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the signed checksums
+        working-directory: dist
+        run: |
+          cosign verify-blob --bundle checksums.txt.sigstore.json \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            checksums.txt
+          sha256sum --strict --check checksums.txt
+      - name: Attest the release archives
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/linklease*.tar.gz
+      - name: Verify and attach the build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          jq -ce . "$BUNDLE" > provenance.intoto.jsonl
+          for archive in dist/linklease*.tar.gz; do
+            gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
+              --bundle provenance.intoto.jsonl --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" \
+              --cert-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF"
+          done
+          gh release upload "$GITHUB_REF_NAME" provenance.intoto.jsonl
