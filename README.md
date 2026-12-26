@@ -18,16 +18,20 @@ The VM keeps running.
 
 ## Try it
 
-On Linux 6.6 or later with [TCX] and bpffs mounted at `/sys/fs/bpf`,
-build the command from the repository root.
+You need Go and a Linux host running kernel 6.6 or later with [TCX],
+the Linux feature that lets us attach filters to an interface. The
+BPF filesystem (bpffs) must be mounted at `/sys/fs/bpf`.
+
+From the repository root, build the command.
 
 ```sh
 go build -o linklease ./cmd/linklease
 ```
 
-Give the loopback interface (`lo`) a three-second lease. `unshare`
-creates a temporary network namespace so this only affects the
-example's own loopback interface.
+This example pings the local machine through its loopback interface
+(`lo`). The `unshare` command creates a temporary network namespace
+with its own copy of `lo`, so the test leaves your connection alone.
+The `--ttl 3s` flag gives that interface three seconds of access.
 
 ```sh
 sudo unshare --net sh -e <<'EOF'
@@ -90,9 +94,15 @@ both interfaces at once. Detaching the lease removes both sets of filters.
 
 ## Use it from Go
 
+You can create a lease in Go and check it later from the command line.
+First, add the library to your Go module.
+
 ```sh
 go get github.com/haldras/linklease@main
 ```
+
+This program assumes `tap0` already exists and `build42` is a new
+lease. Run it on the host with the same privileges as the command.
 
 ```go
 package main
@@ -113,31 +123,75 @@ func main() {
 }
 ```
 
-Call `lease.Renew(30 * time.Second)` on each heartbeat. A renewal sets
-the remaining time from now. It cannot revive a lease that has already
-expired or been revoked. Call `lease.Revoke()` to stop traffic early.
+After the program exits, run `sudo ./linklease status build42` to see
+how much time is left.
+
+In a build service, call `lease.Renew(30 * time.Second)` every 10
+seconds. Call `lease.Revoke()` to stop traffic early. Always check the
+returned error. Once a lease expires or is revoked, you cannot renew it.
 
 ## How it works
 
-Two eBPF programs run on the interface, one for incoming packets and
-one for outgoing packets. They read a shared deadline from a BPF map and
-compare it with time since boot, including suspend. While the lease is
-active they pass the packet on to the next filter. Otherwise they count
-and drop it. The programs do not inspect packet contents.
+Suppose the build service renews a 30-second lease and crashes five
+seconds later. The VM is halfway through a download. It can keep
+receiving data for the remaining 25 seconds. Then Linux starts dropping
+packets, even though the connection is already open.
 
-The links and maps are pinned under `/sys/fs/bpf/linklease`. A lease name
-is unique within that mount. Use a fresh name for each workload so a late
-command cannot act on a different worker. Names take 1 to 64 ASCII
-letters, digits, dots, underscores or hyphens, except `.` and `..`.
+When you run `attach`, `linklease` installs two small programs that
+Linux runs inside the kernel using eBPF. One checks packets arriving
+on the interface and the other checks packets leaving it.
 
-Attach or join while the device is down. Bring it up only after success.
-The hooks cover traffic through that device. They cannot recall packets
-already past the hook or cover another path. A replacement device needs
-a new attachment, even if it has the same name. Status reads the maps,
-so it cannot tell you whether the device still exists.
+Take the next packet in that download. The program looks up the
+deadline in a small table called a BPF map. If there's still time
+left, the packet continues through the usual network rules. Otherwise
+the program drops it and adds one to the count you see in `status`.
+It never reads the contents of the packet.
 
-Keep the pins and network administration privileges outside the workload.
-A privileged process can remove the filters. Pins do not survive a reboot.
+Every interface on the lease reads the same deadline. A renewal
+updates that one entry. Linux measures time since boot, including time
+the host spends asleep, so changing the date has no effect on a lease.
+
+### Why the command can exit
+
+Linux keeps references to the filters and their data under
+`/sys/fs/bpf/linklease`. This is called pinning. Once `attach` succeeds,
+the kernel keeps checking packets even if the process that installed
+the filters exits. Rebooting the host removes the pins.
+
+Keep the pins and the host's network settings out of the VM's control.
+A process with permission to remove the filters can restore access.
+
+### Which traffic is covered?
+
+A lease covers only the interfaces you attach to it. If the VM has
+a second network interface, add that one too. Packets that have
+already passed the check can still arrive.
+
+Attach or join while the interface is down. Bring it up only after
+the command succeeds. If you replace an interface, attach the new one
+even if it has the same name. `status` reads the lease and its counters.
+It cannot tell you whether the original interface still exists.
+
+### Lease names
+
+By default, the lease takes the interface's name. Give each build a
+fresh name with `--name` so a late command from a previous build cannot
+affect the next one. Use 1 to 64 ASCII letters, digits, dots, underscores
+or hyphens. The names `.` and `..` are reserved.
+
+### Interfaces in different network namespaces
+
+A network namespace gives a process its own set of interfaces. Two
+namespaces on the same host can each have an interface called `tap0`.
+
+Suppose `build42` is active on the host and you want to add the `tap0`
+in a namespace called `worker2`. Use `nsenter --net` to see the interfaces
+in `worker2` while keeping the host's BPF filesystem, where the lease
+lives.
+
+```sh
+sudo nsenter --net=/run/netns/worker2 ./linklease join build42 tap0
+```
 
 ## Logo credit
 
